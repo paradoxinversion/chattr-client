@@ -46,7 +46,7 @@ export default function App(props) {
                 const logoutConfirmation = window.confirm("Log out?");
                 if (logoutConfirmation) {
                   await axios.get(
-                    `${process.env.REACT_APP_SERVER_URL}chattr/logout`,
+                    `${import.meta.env.VITE_REACT_APP_SERVER_URL}chattr/logout`,
                     {
                       withCredentials: true,
                       headers: { Bearer: store.get("chattr") },
@@ -101,7 +101,7 @@ export default function App(props) {
                     className="border rounded bg-gray-200 mt-4 mb-4"
                     onClick={async (e) => {
                       e.preventDefault();
-                      const serverURL = process.env.REACT_APP_SERVER_URL;
+                      const serverURL = import.meta.env.VITE_REACT_APP_SERVER_URL;
                       try {
                         const result = await axios.post(
                           `${serverURL}chattr/sign-in`,
@@ -152,7 +152,7 @@ export default function App(props) {
                     onClick={async (e) => {
                       e.preventDefault();
                       if (!passwordMismatch) {
-                        const serverURL = process.env.REACT_APP_SERVER_URL;
+                        const serverURL = import.meta.env.VITE_REACT_APP_SERVER_URL;
 
                         const signupResult = await axios.post(
                           `${serverURL}chattr/sign-up`,
