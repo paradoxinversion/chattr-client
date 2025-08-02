@@ -1,17 +1,18 @@
 import React, { useEffect } from "react";
 import User from "./user";
 import ChatMessageList from "./chatMessageList";
-import io from "socket.io-client";
+import {io} from "socket.io-client";
 import PrivateChat from "./privateChat";
 import ControlPanel from "./controlPanel";
 import store from "store";
-const serverURL = process.env.REACT_APP_SERVER_URL;
-const socketUrl = `${serverURL}`;
+
  /**
  * At ChatRoom represents a space where many users
  * take part in a discussion.
  */
 const ChatRoom = () => {
+  const serverURL = import.meta.env.VITE_REACT_APP_SERVER_URL;
+  const socketUrl = `${serverURL}`;
   // const [socket, setSocket] = React.useState(null);
   const [chatMessages, setChatMessages] = React.useState([]);
   const [privateChatMessages, setPrivateChatMessages] = React.useState({});
@@ -36,6 +37,14 @@ const ChatRoom = () => {
         token: store.get("chattr"),
       },
     });
+
+  socket.io.on("reconnect_attempt", () => {
+    console.log("Reconnecting to server...");
+  });
+
+  socket.io.on("reconnect", () => {
+    // ...
+  });
 
     socket.on("set-username", (username) => {
       const me = username;
@@ -148,7 +157,7 @@ const ChatRoom = () => {
         }
       }
       setPrivateChatMessages(allPms);
-      if (scrollToNewMessages) this.scrollToPMBottom();
+      if (scrollToNewMessages) scrollToPMBottom();
     });
     // setSocket(socket);
     return () => {
@@ -237,7 +246,7 @@ const ChatRoom = () => {
     if (chatScrolledToEnd) {
       setSScrollToNewMessages(true);
     } else {
-      this.setState({ scrollToNewMessages: false });
+      setScrollToNewMessages(false);
     }
   }
 
@@ -287,7 +296,8 @@ const ChatRoom = () => {
       const userClientToBan = users.find(
         (user) => user.userId === userId
       );
-      this.state.socket.emit("ban-user", userClientToBan.socketId);
+
+      socket.emit("ban-user", userClientToBan.socketId);
     }
   }
   // render() {
@@ -299,40 +309,40 @@ const ChatRoom = () => {
           className="border flex flex-col flex-grow overflow-y-hidden sm:flex-row"
         >
           <div
-            onScroll={this.setChatScrollState}
+            onScroll={setChatScrollState}
             id="chat-area"
             className="flex-grow sm:w-3/4 p-4 overflow-y-scroll"
           >
-            {this.state.showUserCP ? (
+            {showUserCP ? (
               <ControlPanel
-                blocklist={this.state.blocklist}
-                users={this.state.users}
-                socket={this.state.socket}
-                showUserCP={this.showUserCP}
-                banUserFn={this.banUser}
+                blocklist={blocklist}
+                users={users}
+                socket={socket}
+                showUserCP={showUserCP}
+                banUserFn={banUser}
                 isAdmin={
-                  this.state.me.role === process.env.REACT_APP_ADMIN_USER_ROLE
+                  me.role === process.env.REACT_APP_ADMIN_USER_ROLE
                 }
-                clientUser={this.state.me}
+                clientUser={me}
               />
             ) : (
               <React.Fragment>
                 {userSelected ? (
                   <PrivateChat
-                    onPrivateChatExit={this.closePrivateChat}
+                    onPrivateChatExit={closePrivateChat}
                     user={userSelected}
-                    blockUser={this.blockUser}
+                    blockUser={blockUser}
                     userChatMessages={
-                      this.state.privateChatMessages[userSelected.id]
+                      privateChatMessages[userSelected.id]
                     }
-                    scrollCallback={this.setChatScrollState}
+                    scrollCallback={setChatScrollState}
                     socket={socket}
                   />
                 ) : (
                   <React.Fragment>
                     <ChatMessageList
-                      blocklist={this.state.blocklist}
-                      blockedBy={this.state.blockedBy}
+                      blocklist={blocklist}
+                      blockedBy={blockedBy}
                       messages={chatMessages}
                     />
                     <div id="chat-bottom" />
@@ -349,23 +359,23 @@ const ChatRoom = () => {
               {users
                 .filter(
                   (user) =>
-                    !this.state.blockedBy.includes(user.userId) &&
-                    !this.state.blocklist.includes(user.userId)
+                    !blockedBy.includes(user.userId) &&
+                    !blocklist.includes(user.userId)
                 )
                 .map((user) => {
                   return (
                     <User
                       key={user.id}
-                      onUserClick={this.initiatePrivateChat}
-                      initiatePrivateChatFn={this.initiatePrivateChat}
-                      blockUserFn={this.blockUser}
-                      showUserCP={this.showUserCP}
+                      onUserClick={initiatePrivateChat}
+                      initiatePrivateChatFn={initiatePrivateChat}
+                      blockUserFn={blockUser}
+                      showUserCP={showUserCP}
                       user={user}
-                      isClient={user.id === this.state.me.id}
+                      isClient={user.id === me.id}
                       isAdmin={
                         user.role === process.env.REACT_APP_ADMIN_USER_ROLE
                       }
-                      pmNotice={this.state.unacknowledgedPms.includes(user.id)}
+                      pmNotice={unacknowledgedPms.includes(user.id)}
                     />
                   );
                 })}
@@ -375,7 +385,7 @@ const ChatRoom = () => {
         <div id="user-input">
           <div id="input-area" className="flex">
             <form
-              ref={this.chatInputForm}
+              // ref={chatInputForm}
               className="flex flex-grow border m-2"
             >
               <textarea
@@ -383,10 +393,10 @@ const ChatRoom = () => {
                 name="chatInput"
                 className="flex-grow resize-none border m-2 rounded"
                 value={chatInput}
-                onChange={this.handleInput}
+                onChange={handleInput}
                 onKeyDown={(e) => {
                   if (e.keyCode === 13 && !e.shiftKey) {
-                    this.sendMessage(e, socket, chatInput, userSelected);
+                    sendMessage(e, socket, chatInput, userSelected);
                   }
                 }}
                 onKeyUp={(e) => {
@@ -399,19 +409,19 @@ const ChatRoom = () => {
                 className="rounded border p-2 m-2"
                 onClick={(e) => {
                   e.preventDefault();
-                  this.sendMessage(e, socket, chatInput, userSelected, false);
+                  sendMessage(e, socket, chatInput, userSelected, false);
                 }}
               >
                 Send
               </button>
-              {this.state.me &&
-                this.state.me.role ===
+              {me &&
+                me.role ===
                   process.env.REACT_APP_ADMIN_USER_ROLE && (
                   <button
                     className="rounded border p-2 m-2"
                     onClick={(e) => {
                       e.preventDefault();
-                      this.sendMessage(
+                      sendMessage(
                         e,
                         socket,
                         chatInput,

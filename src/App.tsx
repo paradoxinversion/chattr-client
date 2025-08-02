@@ -19,7 +19,7 @@ export default function App(props) {
   async function checkStatus() {
     const headers = store.get("chattr") ? { Bearer: store.get("chattr") } : {};
     const res = await axios.get(
-      `${process.env.REACT_APP_SERVER_URL}chattr/check-auth`,
+      `${import.meta.env.VITE_REACT_APP_SERVER_URL}chattr/check-auth`,
       { withCredentials: true, headers }
     );
     if (res.status === 200) {
@@ -35,7 +35,7 @@ export default function App(props) {
   }, []);
 
   return (
-    <div className="App h-screen">
+    <div className="h-screen">
       <div id="chat-container" className="max-h-screen h-full flex flex-col">
         <div className="flex justify-between items-center p-4">
           <p className=" font-bold text-xl">chattr</p>
@@ -63,9 +63,7 @@ export default function App(props) {
         </div>
 
         {appState.loggedIn ? (
-          <React.Fragment>
-            <ChatRoom />
-          </React.Fragment>
+          <ChatRoom />
         ) : (
           <div className="border-t">
             {signupSuccess ? (
