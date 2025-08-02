@@ -1,220 +1,184 @@
-import React from "react";
+import React, { useEffect } from "react";
 import User from "./user";
 import ChatMessageList from "./chatMessageList";
 import io from "socket.io-client";
 import PrivateChat from "./privateChat";
 import ControlPanel from "./controlPanel";
 import store from "store";
-/**
+const serverURL = process.env.REACT_APP_SERVER_URL;
+const socketUrl = `${serverURL}`;
+ /**
  * At ChatRoom represents a space where many users
  * take part in a discussion.
  */
-class ChatRoom extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      socket: null,
-      chatMessages: [],
-      privateChatMessages: {},
-      users: [],
-      chatInput: "",
-      userSelected: null,
-      privateChannel: "",
-      scrollToNewMessages: true,
-      unacknowledgedPms: [],
-      showUserCP: false,
-      usernameChange: "",
-      blocklist: [],
-      blockedBy: [],
-      me: null,
-    };
-    this.chatTextAreaRef = React.createRef();
-    this.chatInputForm = React.createRef();
-    this.handleInput = this.handleInput.bind(this);
-    this.initiatePrivateChat = this.initiatePrivateChat.bind(this);
-    this.blockUser = this.blockUser.bind(this);
-    this.closePrivateChat = this.closePrivateChat.bind(this);
-    this.setChatScrollState = this.setChatScrollState.bind(this);
-    this.showUserCP = this.showUserCP.bind(this);
-    this.banUser = this.banUser.bind(this);
-  }
+const ChatRoom = () => {
+  // const [socket, setSocket] = React.useState(null);
+  const [chatMessages, setChatMessages] = React.useState([]);
+  const [privateChatMessages, setPrivateChatMessages] = React.useState({});
+  const [users, setUsers] = React.useState([]);
+  const [chatInput, setChatInput] = React.useState("");
+  const [userSelected, setUserSelected] = React.useState(null);
+  const [privateChannel, setPrivateChannel] = React.useState("");
+  const [scrollToNewMessages, setScrollToNewMessages] = React.useState(true);
+  const [unacknowledgedPms, setUnacknowledgedPms] = React.useState([]);
+  const [showUserCP, setShowUserCP] = React.useState(false);
+  const [usernameChange, setUsernameChange] = React.useState("");
+  const [blocklist, setBlocklist] = React.useState([]);
+  const [blockedBy, setBlockedBy] = React.useState([]);
+  const [me, setMe] = React.useState(null);
 
-  componentDidMount() {
-    const serverURL = process.env.REACT_APP_SERVER_URL;
-
-    const socketUrl = `${serverURL}`;
+  useEffect(() => {
+    console.log("ChatRoom mounted");
+    // Initialize socket connection
     const socket = io(socketUrl, {
       transports: ["websocket"],
       query: {
         token: store.get("chattr"),
       },
     });
-    this.setState({ socket });
+
     socket.on("set-username", (username) => {
-      const me = this.state.me;
-      me.username = username.username;
-      this.setState({
-        me,
-      });
+      const me = username;
+      setMe(me);
     });
 
     socket.on("chat-message-broadcast", (message) => {
-      const messages = this.state.chatMessages;
+      const messages = chatMessages;
       if (
-        !this.state.blocklist.includes(message.fromUID) &&
-        !this.state.blockedBy.includes(message.fromUID)
+        !blocklist.includes(message.fromUID) &&
+        !blockedBy.includes(message.fromUID)
       ) {
         messages.push(message);
-        this.setState({
-          chatMessages: messages,
-        });
-        if (this.state.scrollToNewMessages) this.scrollToChatBottom();
+        setChatMessages(messages);
+        if (scrollToNewMessages) scrollToChatBottom();
       }
     });
 
     socket.on("user-connected", ({ user, chatHistory }) => {
-      this.setState({
-        chatMessages: chatHistory,
-        me: user,
-        blocklist: user.blockList || [],
-        blockedBy: user.blockedBy || [],
-      });
+      setChatMessages(chatHistory);
+      setMe(user);
+      setBlocklist(user.blockList || []);
+      setBlockedBy(user.blockedBy || []);
     });
 
     socket.on("ban-user", ({ bannedUser }) => {
-      const messages = this.state.chatMessages.slice();
+      const messages = chatMessages.slice();
       messages.push({
         id: "system",
         time: Date.now(),
         message: `${bannedUser} has been banned from chat.`,
       });
-      this.setState({
-        chatMessages: messages,
-        // users: data.users
-      });
+      setChatMessages(messages);
     });
 
     socket.on("block-user", ({ blocklist, blockedBy }) => {
       if (blocklist) {
-        this.setState({
-          blocklist,
-        });
+        setBlocklist(blocklist);
       }
       if (blockedBy) {
-        this.setState({
-          blockedBy,
-        });
+        setBlockedBy(blockedBy);
       }
     });
 
     socket.on("unblock-user", ({ blocklist, blockedBy }) => {
       if (blocklist) {
-        this.setState({
-          blocklist,
-        });
+        setBlocklist(blocklist);
       }
 
       if (blockedBy) {
-        this.setState({
-          blockedBy,
-        });
+        setBlockedBy(blockedBy);
       }
     });
 
     socket.on("room-user-change", (data) => {
-      const blockedByIds = this.state.blockedBy.map((user) => user.userId);
-      const blockedIds = this.state.blocklist.map((user) => user.userId);
+      const blockedByIds = blockedBy.map((user) => user.userId);
+      const blockedIds = blocklist.map((user) => user.userId);
       if (
         !blockedByIds.includes(data.user.userId) &&
         !blockedIds.includes(data.user.userId)
       ) {
-        const messages = this.state.chatMessages.slice();
+        const messages = chatMessages.slice();
         messages.push({
           id: "system",
           time: Date.now(),
           message: data.message,
         });
-        this.setState({
-          chatMessages: messages,
-          users: data.users,
-        });
+        setChatMessages(messages);
+        setUsers(data.users);
       }
     });
 
     socket.on("room-user-update", ({ users }) => {
       const me = users.find((user) => {
-        return user.userId === this.state.me.userId;
+        return user.userId === me.userId;
       });
 
-      this.setState({
-        users,
-        me,
-      });
+      setUsers(users);
+      setMe(me);
     });
 
     socket.on("pm", (data) => {
       // get the pm history w/ that user key
       // copy it, add as with normal messages
       // the to for sender, and from for reciever
-      const allPms = this.state.privateChatMessages;
-      if (data.to === this.state.me.socketId) {
+      const allPms = privateChatMessages;
+      if (data.to === me.socketId) {
         // this is something we recieved.
         let userPmHistory = allPms[data.from];
         if (!userPmHistory) allPms[data.from] = [];
         allPms[data.from].push(data);
       }
 
-      if (data.from === this.state.me.socketId) {
+      if (data.from === me.socketId) {
         // this is to someone else
         let userPmHistory = allPms[data.to];
         if (!userPmHistory) allPms[data.to] = [];
         allPms[data.to].push(data);
       }
 
-      if (data.from !== this.state.me.socketId) {
+      if (data.from !== me.socketId) {
         if (
-          !this.state.userSelected ||
-          (this.state.userSelected &&
-            this.state.userSelected.socketId !== data.from)
+          !userSelected ||
+          (userSelected &&
+            userSelected.socketId !== data.from)
         ) {
-          const unacknowledgedPms = this.state.unacknowledgedPms;
+          const unacknowledgedPms = unacknowledgedPms;
           unacknowledgedPms.push(data.from);
-          this.setState({
-            unacknowledgedPms,
-          });
+          setUnacknowledgedPms(unacknowledgedPms);
         }
       }
-      this.setState({
-        privateChatMessages: allPms,
-      });
-      if (this.state.scrollToNewMessages) this.scrollToPMBottom();
+      setPrivateChatMessages(allPms);
+      if (scrollToNewMessages) this.scrollToPMBottom();
     });
-  }
+    // setSocket(socket);
+    return () => {
+      if (socket) {
+        socket.disconnect();
+      }
+    };
+  }, []);
 
-  handleInput(e) {
-    this.setState({
-      [e.target.name]: e.target.value,
-    });
-  }
+
+  const handleInput = (e) => {
+    setChatInput(e.target.value);
+  };
 
   /**
    * Opens a new PM channel with the specified user.
    * @param {*} user
    */
-  initiatePrivateChat(user) {
-    if (user.socketId !== this.state.me.socketId) {
-      this.openPrivateChat(user);
-      const unacknowledgedPms = this.state.unacknowledgedPms.filter(
+  const initiatePrivateChat = (user) => {
+    if (user.socketId !== me.socketId) {
+      openPrivateChat(user);
+      const unacknowledgedPms = unacknowledgedPms.filter(
         (unacknowledgedUser) => user.socketId !== unacknowledgedUser
       );
-      this.setState({
-        unacknowledgedPms,
-      });
+      setUnacknowledgedPms(unacknowledgedPms);
     } else {
-      if (this.state.privateChannel) {
-        this.closePrivateChat();
+      if (privateChannel) {
+        closePrivateChat();
       }
-      this.setState({ showUserCP: true });
+      setSShowUserCP(true);
     }
   }
 
@@ -222,32 +186,34 @@ class ChatRoom extends React.Component {
    * Show the user's control panel, closing private chat if necessary.
    * @param {*} show
    */
-  showUserCP(show) {
-    if (this.state.privateChannel) {
-      this.closePrivateChat();
+  const toggleUserControlPanel = (show) => {
+    if (privateChannel) {
+      closePrivateChat();
     }
-    this.setState({ showUserCP: show });
-  }
+    setSShowUserCP(show);
+  };
   /**
    * Open a new chat with the selected user.
    * @param {*} user
    */
-  openPrivateChat(user) {
-    this.setState({ userSelected: user, privateChannel: user.socketId });
-    this.state.socket.emit("private-chat-initiated", user.socketId);
-  }
+  const openPrivateChat = (user) => {
+    setUserSelected(user);
+    setPrivateChannel(user.socketId);
+    socket.emit("private-chat-initiated", user.socketId);
+  };
 
   /**
    * Close private chat and unset the selected user/channel.
    */
-  closePrivateChat() {
-    this.setState({ userSelected: null, privateChannel: "" });
-  }
+  const closePrivateChat = () => {
+    setUserSelected(null);
+    setPrivateChannel("");
+  };
 
   /**
-   * Scroll public chst to the end of chst history
+   * Scroll public chat to the end of chat history
    */
-  scrollToChatBottom() {
+  const scrollToChatBottom = () => {
     const chatBottom = document.getElementById("chat-bottom");
     chatBottom && chatBottom.scrollIntoView();
   }
@@ -255,7 +221,7 @@ class ChatRoom extends React.Component {
   /***
    * Scroll a Private chat to the end of chat history
    */
-  scrollToPMBottom() {
+  const scrollToPMBottom = () => {
     const pmBottom = document.getElementById("pm-bottom");
     pmBottom && pmBottom.scrollIntoView();
   }
@@ -265,11 +231,11 @@ class ChatRoom extends React.Component {
    * according to its current clientHeight/scrolltop. If scrolled
    * to the end, will set state to scroll to new messages.
    */
-  setChatScrollState(e) {
+  const setChatScrollState = (e) => {
     const chatScrolledToEnd =
       e.target.scrollTop + e.target.clientHeight === e.target.scrollHeight;
     if (chatScrolledToEnd) {
-      this.setState({ scrollToNewMessages: true });
+      setSScrollToNewMessages(true);
     } else {
       this.setState({ scrollToNewMessages: false });
     }
@@ -280,13 +246,13 @@ class ChatRoom extends React.Component {
    * Messages to specific users have the `toUID` & `to`
    * properties. General chat messages do not.
    */
-  sendMessage(e, socket, chatInput, user, isServerMessage) {
+   const sendMessage = (e, socket, chatInput, user, isServerMessage) => {
     if (chatInput.trim().length > 0) {
       if (!user) {
         socket.emit("chat-message-sent", {
           message: chatInput,
-          from: this.state.me.socketId,
-          fromUID: this.state.me.userId,
+          from: me.socketId,
+          fromUID: me.userId,
           isServerMessage,
         });
       } else {
@@ -295,13 +261,11 @@ class ChatRoom extends React.Component {
           message: chatInput,
           to: user.socketId,
           toUID: user.userId,
-          from: this.state.me.socketId,
-          fromUID: this.state.me.userId,
+          from: me.socketId,
+          fromUID: me.userId,
         });
       }
-      this.setState({
-        chatInput: "",
-      });
+      setChatInput("");
       e.target.value = "";
     }
   }
@@ -309,8 +273,8 @@ class ChatRoom extends React.Component {
   /***
    * Add a specified user to the client's blocklist.
    */
-  blockUser(userToBlock) {
-    this.state.socket.emit("block-user", {
+  const blockUser = (userToBlock) => {
+    socket.emit("block-user", {
       userId: userToBlock.userId,
     });
     // const blocklist = this.state.blocklist.slice();
@@ -318,16 +282,16 @@ class ChatRoom extends React.Component {
     // this.setState({ blocklist });
   }
 
-  banUser(userId) {
-    if (this.state.me.role === process.env.REACT_APP_ADMIN_USER_ROLE) {
-      const userClientToBan = this.state.users.find(
+  const banUser = (userId) => {
+    if (me.role === process.env.REACT_APP_ADMIN_USER_ROLE) {
+      const userClientToBan = users.find(
         (user) => user.userId === userId
       );
       this.state.socket.emit("ban-user", userClientToBan.socketId);
     }
   }
-  render() {
-    const { socket, chatMessages, users, chatInput, userSelected } = this.state;
+  // render() {
+    // const { socket, chatMessages, users, chatInput, userSelected } = this.state;
     return (
       <React.Fragment>
         <div
@@ -465,6 +429,6 @@ class ChatRoom extends React.Component {
       </React.Fragment>
     );
   }
-}
+// }
 
 export default ChatRoom;
