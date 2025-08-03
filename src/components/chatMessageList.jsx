@@ -1,4 +1,4 @@
-import React, { Fragment } from "react";
+import React, { Fragment, useEffect } from "react";
 import Message from "./message";
 import PropTypes from "prop-types";
 
@@ -7,13 +7,15 @@ import PropTypes from "prop-types";
  * messages in a chat, whether it's public or private.
  * @param {*} param0
  */
-const ChatMessageList = ({ messages, blocklist = [], blockedBy = [] }) => (
-  <Fragment>
-    {messages &&
-      messages
-        .filter((message) => {
-          if (
-            message.id === "system" ||
+const ChatMessageList = ({ messages, blocklist = [], blockedBy = [] }) => {
+
+  return (
+    <Fragment>
+      {messages &&
+        messages
+          .filter((message) => {
+            if (
+              message.id === "system" ||
             (!blocklist.includes(message.fromUID) &&
               !blockedBy.includes(message.fromUID))
           )
@@ -23,7 +25,7 @@ const ChatMessageList = ({ messages, blocklist = [], blockedBy = [] }) => (
           <Message key={`${message.id}-${message.time}`} message={message} />
         ))}
   </Fragment>
-);
+)};
 
 ChatMessageList.propTypes = {
   blocklist: PropTypes.arrayOf(PropTypes.object),

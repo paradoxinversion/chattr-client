@@ -1,7 +1,8 @@
 import React, { useEffect } from "react";
 import User from "./user";
 import ChatMessageList from "./chatMessageList";
-import {io} from "socket.io-client";
+// import {io} from "socket.io-client";
+import {socket} from "../socket";
 import PrivateChat from "./privateChat";
 import ControlPanel from "./controlPanel";
 import store from "store";
@@ -14,6 +15,7 @@ const ChatRoom = () => {
   const serverURL = import.meta.env.VITE_REACT_APP_SERVER_URL;
   const socketUrl = `${serverURL}`;
   // const [socket, setSocket] = React.useState(null);
+  const [isConnected, setIsConnected] = React.useState(socket.connected);
   const [chatMessages, setChatMessages] = React.useState([]);
   const [privateChatMessages, setPrivateChatMessages] = React.useState({});
   const [users, setUsers] = React.useState([]);
@@ -27,41 +29,42 @@ const ChatRoom = () => {
   const [blocklist, setBlocklist] = React.useState([]);
   const [blockedBy, setBlockedBy] = React.useState([]);
   const [me, setMe] = React.useState(null);
-
   useEffect(() => {
-    console.log("ChatRoom mounted");
-    // Initialize socket connection
-    const socket = io(socketUrl, {
-      transports: ["websocket"],
-      query: {
-        token: store.get("chattr"),
-      },
+    // no-op if the socket is already connected
+    socket.connect();
+
+    // return () => {
+    //   socket.disconnect();
+    // };
+  }, []);
+  useEffect(() => {
+
+    socket.on("connect", () => {
+      console.log("Connected to server");
+      setIsConnected(true);
     });
-
-  socket.io.on("reconnect_attempt", () => {
-    console.log("Reconnecting to server...");
-  });
-
-  socket.io.on("reconnect", () => {
-    // ...
-  });
-
     socket.on("set-username", (username) => {
       const me = username;
       setMe(me);
     });
 
-    socket.on("chat-message-broadcast", (message) => {
-      const messages = chatMessages;
+    socket.on("connect_error", (err) => {
+      console.error("Connection error:", err);
+      setIsConnected(false);
+    });
+
+     function ChatMessageBroadcastEvent(message) {
       if (
         !blocklist.includes(message.fromUID) &&
         !blockedBy.includes(message.fromUID)
       ) {
-        messages.push(message);
-        setChatMessages(messages);
-        if (scrollToNewMessages) scrollToChatBottom();
+        setChatMessages(m => [...m, message]);
+        if (scrollToNewMessages) {
+          scrollToChatBottom();
+        }
       }
-    });
+    }
+    socket.on("chat-message-broadcast", ChatMessageBroadcastEvent);
 
     socket.on("user-connected", ({ user, chatHistory }) => {
       setChatMessages(chatHistory);
@@ -107,12 +110,12 @@ const ChatRoom = () => {
         !blockedIds.includes(data.user.userId)
       ) {
         const messages = chatMessages.slice();
-        messages.push({
+        const roomChangeMessage ={
           id: "system",
           time: Date.now(),
           message: data.message,
-        });
-        setChatMessages(messages);
+        };
+        setChatMessages(m => [...m, roomChangeMessage]);
         setUsers(data.users);
       }
     });
@@ -160,11 +163,25 @@ const ChatRoom = () => {
       if (scrollToNewMessages) scrollToPMBottom();
     });
     // setSocket(socket);
+    // return () => {
+    //   if (socket) {
+    //     socket.disconnect();
+    //   }
+    // };
     return () => {
-      if (socket) {
-        socket.disconnect();
-      }
-    };
+      socket.off("connect");
+      socket.off("set-username");
+      socket.off("connect_error");
+      socket.off("chat-message-broadcast", ChatMessageBroadcastEvent);
+      socket.off("user-connected");
+      socket.off("ban-user");
+      socket.off("block-user");
+      socket.off("unblock-user");
+      socket.off("room-user-change");
+      socket.off("room-user-update");
+      socket.off("pm");
+      // socket.disconnect();
+    }
   }, []);
 
 
@@ -187,7 +204,7 @@ const ChatRoom = () => {
       if (privateChannel) {
         closePrivateChat();
       }
-      setSShowUserCP(true);
+      setShowUserCP(true);
     }
   }
 
@@ -199,7 +216,7 @@ const ChatRoom = () => {
     if (privateChannel) {
       closePrivateChat();
     }
-    setSShowUserCP(show);
+    setShowUserCP(show);
   };
   /**
    * Open a new chat with the selected user.
@@ -244,7 +261,7 @@ const ChatRoom = () => {
     const chatScrolledToEnd =
       e.target.scrollTop + e.target.clientHeight === e.target.scrollHeight;
     if (chatScrolledToEnd) {
-      setSScrollToNewMessages(true);
+      setScrollToNewMessages(true);
     } else {
       setScrollToNewMessages(false);
     }
@@ -292,7 +309,7 @@ const ChatRoom = () => {
   }
 
   const banUser = (userId) => {
-    if (me.role === process.env.REACT_APP_ADMIN_USER_ROLE) {
+    if (me.role === import.meta.env.VITE_REACT_APP_ADMIN_USER_ROLE) {
       const userClientToBan = users.find(
         (user) => user.userId === userId
       );
@@ -321,7 +338,7 @@ const ChatRoom = () => {
                 showUserCP={showUserCP}
                 banUserFn={banUser}
                 isAdmin={
-                  me.role === process.env.REACT_APP_ADMIN_USER_ROLE
+                  me.role === import.meta.env.VITE_REACT_APP_ADMIN_USER_ROLE
                 }
                 clientUser={me}
               />
@@ -357,25 +374,26 @@ const ChatRoom = () => {
           >
             <div className="overflow-x-scroll sm:overflow-x-visible sm:h-full sm:flex sm:flex-col sm:overflow-y-scroll">
               {users
+                .filter(user => user !== null)
                 .filter(
                   (user) =>
-                    !blockedBy.includes(user.userId) &&
-                    !blocklist.includes(user.userId)
+                    !blockedBy.includes(user?.userId) &&
+                    !blocklist.includes(user?.userId)
                 )
                 .map((user) => {
                   return (
                     <User
-                      key={user.id}
+                      key={user?.id}
                       onUserClick={initiatePrivateChat}
                       initiatePrivateChatFn={initiatePrivateChat}
                       blockUserFn={blockUser}
                       showUserCP={showUserCP}
                       user={user}
-                      isClient={user.id === me.id}
+                      isClient={user?.id === me.id}
                       isAdmin={
-                        user.role === process.env.REACT_APP_ADMIN_USER_ROLE
+                        user?.role === import.meta.env.VITE_REACT_APP_ADMIN_USER_ROLE
                       }
-                      pmNotice={unacknowledgedPms.includes(user.id)}
+                      pmNotice={unacknowledgedPms.includes(user?.id)}
                     />
                   );
                 })}
@@ -416,7 +434,7 @@ const ChatRoom = () => {
               </button>
               {me &&
                 me.role ===
-                  process.env.REACT_APP_ADMIN_USER_ROLE && (
+                  import.meta.env.VITE_REACT_APP_ADMIN_USER_ROLE && (
                   <button
                     className="rounded border p-2 m-2"
                     onClick={(e) => {
